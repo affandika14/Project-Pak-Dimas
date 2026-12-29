@@ -369,5 +369,6 @@ usort($indikators, function($a, $b) { return $a['score'] <=> $b['score']; });
 
     });
     </script>
+    <?php $target_page_title = "Dashboard SRL"; require_once __DIR__ . '/../includes/splash.php'; ?>
 </body>
 </html>

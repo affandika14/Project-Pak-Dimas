@@ -10,7 +10,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isAdmin()) {
     $id = (int) ($_POST['id'] ?? 0);
     $jenis_test_id = (int) ($_POST['jenis_test_id'] ?? 0);
     $kasus_id = (int) ($_POST['kasus_id'] ?? 0);
-    $indikator = cleanInput($_POST['indikator'] ?? 'Interpretation');
+    // Indikator Facione hanya relevan utk Pretest. Jenis lain -> kosongkan (NULL).
+    $jenisTesDipilih = getJenisTestById($jenis_test_id);
+    $isPretest = $jenisTesDipilih && strtolower(trim($jenisTesDipilih['nama_jenis'])) === 'pretest';
+    $indikator = $isPretest ? cleanInput($_POST['indikator'] ?? 'Interpretation') : '';
     $pertanyaan = cleanInput($_POST['pertanyaan'] ?? '');
     $pilihan_a = cleanInput($_POST['pilihan_a'] ?? '');
     $pilihan_b = cleanInput($_POST['pilihan_b'] ?? '');
@@ -53,12 +56,13 @@ function renderSoalForm($formTitle, $formData, $isReadOnly, $daftarJenisTest, $d
         <?php else: ?>
             <input type="hidden" name="act" value="tambah">
         <?php endif; ?>
+        <input type="hidden" name="is_readonly" value="<?= $isReadOnly ? '1' : '0' ?>">
 
         <label>Jenis Tes:</label>
         <select name="jenis_test_id" required <?= $disabledAttr ?>>
             <?php if (!$isReadOnly): ?><option value="">-- Pilih Jenis Tes --</option><?php endif; ?>
             <?php foreach ($daftarJenisTest as $jt): ?>
-                <option value="<?= $jt['id'] ?>" <?= ($formData && $formData['jenis_test_id'] == $jt['id']) ? 'selected' : '' ?>>
+                <option value="<?= $jt['id'] ?>" data-ispretest="<?= (strtolower(trim($jt['nama_jenis'])) === 'pretest') ? '1' : '0' ?>" <?= ($formData && $formData['jenis_test_id'] == $jt['id']) ? 'selected' : '' ?>>
                     <?= escapeOutput($jt['nama_jenis']) ?>
                 </option>
             <?php endforeach; ?>
@@ -74,6 +78,7 @@ function renderSoalForm($formTitle, $formData, $isReadOnly, $daftarJenisTest, $d
             <?php endforeach; ?>
         </select>
 
+        <div class="form-indikator">
         <label>Indikator Facione:</label>
         <select name="indikator" required <?= $disabledAttr ?>>
             <?php foreach ($indikatorList as $ind): ?>
@@ -82,6 +87,7 @@ function renderSoalForm($formTitle, $formData, $isReadOnly, $daftarJenisTest, $d
                 </option>
             <?php endforeach; ?>
         </select>
+        </div>
 
         <label>Pertanyaan:</label>
         <textarea name="pertanyaan" rows="4" required <?= $readonlyAttr ?>><?= escapeOutput($formData['pertanyaan'] ?? '') ?></textarea>
@@ -163,6 +169,31 @@ if ($isAjax) {
  $daftarJenisTest = getActiveJenisTest();
  $daftarKasus = getAllKasus();
  $indikatorList = ['Interpretation', 'Analysis', 'Evaluation', 'Inference', 'Explanation'];
+ // Filter bank soal (search + jenis tes)
+$q = trim($_GET['q'] ?? '');
+$filterJenis = (int) ($_GET['jenis'] ?? 0);
+
+if ($q !== '' || $filterJenis > 0) {
+    $daftarSoal = array_values(array_filter($daftarSoal, function ($s) use ($q, $filterJenis) {
+        if ($filterJenis > 0 && (int) ($s['jenis_test_id'] ?? 0) !== $filterJenis) {
+            return false;
+        }
+        if ($q !== '') {
+            $haystack = implode(' ', [
+                $s['id'] ?? '',
+                $s['pertanyaan'] ?? '',
+                $s['pilihan_a'] ?? '', $s['pilihan_b'] ?? '',
+                $s['pilihan_c'] ?? '', $s['pilihan_d'] ?? '',
+                $s['kasus_judul'] ?? '',
+                $s['indikator'] ?? '',
+            ]);
+            if (mb_stripos($haystack, $q) === false) {
+                return false;
+            }
+        }
+        return true;
+    }));
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -195,6 +226,10 @@ if ($isAjax) {
         .flash-success { background: #dcfce7; color: #166534; padding: 12px; border-radius: 6px; margin-bottom: 20px; border: 1px solid #bbf7d0; }
         .badge-indikator { background: #eff6ff; color: #1d4ed8; padding: 3px 8px; border-radius: 4px; font-size: 12px; }
         .badge-kasus { background: #fef9c3; color: #854d0e; padding: 3px 8px; border-radius: 4px; font-size: 12px; }
+
+        .filter-bar { display: flex; gap: 10px; margin-bottom: 15px; align-items: center; }
+        .filter-bar input, .filter-bar select { margin-bottom: 0; width: auto; }
+        .filter-bar input[type="text"] { flex: 1; min-width: 160px; }
     </style>
 </head>
 <body>
@@ -224,6 +259,21 @@ if ($isAjax) {
             <!-- Tabel Daftar Soal -->
             <div class="table-panel">
                 <h2>Bank Soal</h2>
+                    <form method="GET" action="" class="filter-bar">
+                        <input type="text" name="q" value="<?= escapeOutput($q) ?>" placeholder="Cari pertanyaan, pilihan, kasus...">
+                        <select name="jenis" onchange="this.form.submit()">
+                            <option value="0">Semua Jenis Tes</option>
+                            <?php foreach ($daftarJenisTest as $jt): ?>
+                                <option value="<?= (int) $jt['id'] ?>" <?= $filterJenis === (int) $jt['id'] ? 'selected' : '' ?>>
+                                    <?= escapeOutput($jt['nama_jenis']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="submit" class="btn-submit">Cari</button>
+                        <?php if ($q !== '' || $filterJenis > 0): ?>
+                            <a href="<?= BASE_URL ?>/dashboard/kelola_soal.php" class="btn-batal">Reset</a>
+                        <?php endif; ?>
+                    </form>
                 <table>
                     <thead>
                         <tr>
@@ -276,6 +326,27 @@ if ($isAjax) {
         const formContainer = document.getElementById('form-panel-container');
         const isAdmin = <?= isAdmin() ? 'true' : 'false' ?>;
 
+        // Indikator Facione hanya tampil utk Jenis Tes "Pretest".
+        function setupIndikatorToggle(containerEl) {
+            const jtSelect = containerEl.querySelector('select[name="jenis_test_id"]');
+            const indWrap = containerEl.querySelector('.form-indikator');
+            if (!jtSelect || !indWrap) return;
+
+            const readonlyHidden = containerEl.querySelector('input[name="is_readonly"]');
+            const isReadOnly = readonlyHidden ? readonlyHidden.value === '1' : false;
+
+            function apply() {
+                const opt = jtSelect.options ? jtSelect.options[jtSelect.selectedIndex] : null;
+                const isPretest = opt ? opt.getAttribute('data-ispretest') === '1' : false;
+                indWrap.style.display = isPretest ? 'block' : 'none';
+                const sel = indWrap.querySelector('select[name="indikator"]');
+                if (sel) sel.disabled = isReadOnly || !isPretest;
+            }
+
+            jtSelect.addEventListener('change', apply);
+            apply();
+        }
+
         function loadForm(act, id) {
             let url = '?ajax=1&act=' + act;
             if (id) url += '&id=' + id;
@@ -287,6 +358,7 @@ if ($isAjax) {
                 .then(response => response.text())
                 .then(html => {
                     formContainer.innerHTML = html;
+                    setupIndikatorToggle(formContainer);
                     formContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 });
         }
@@ -299,6 +371,9 @@ if ($isAjax) {
                 loadForm(act, id);
             });
         });
+
+        // Form awal (load langsung di panel) — inisialisasi toggel indikator
+        setupIndikatorToggle(formContainer);
 
         formContainer.addEventListener('click', function(e) {
             if (e.target.classList.contains('btn-close-detail')) {

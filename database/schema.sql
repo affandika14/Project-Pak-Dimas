@@ -89,6 +89,8 @@ CREATE TABLE `jenis_test` (
 CREATE TABLE `soal` (
   `id`              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `jenis_test_id`   INT UNSIGNED NOT NULL,
+  `kasus_id`        INT UNSIGNED NULL COMMENT 'Opsional: kasus terkait bila soal bagian dari simulasi kasus',
+  `indikator`       ENUM('Interpretation','Analysis','Evaluation','Inference','Explanation') NULL COMMENT 'Indikator kompetensi untuk penilaian (dipakai Pretest)',
   `pertanyaan`      TEXT NOT NULL,
   `pilihan_a`       VARCHAR(500) NOT NULL,
   `pilihan_b`       VARCHAR(500) NOT NULL,
@@ -102,7 +104,9 @@ CREATE TABLE `soal` (
   CONSTRAINT `fk_soal_jenis_test`
     FOREIGN KEY (`jenis_test_id`) REFERENCES `jenis_test`(`id`)
     ON DELETE RESTRICT ON UPDATE CASCADE,
-  KEY `idx_soal_jenis_status` (`jenis_test_id`, `status`)
+  KEY `idx_soal_jenis_status` (`jenis_test_id`, `status`),
+  KEY `idx_soal_kasus` (`kasus_id`),
+  KEY `idx_soal_indikator` (`indikator`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------

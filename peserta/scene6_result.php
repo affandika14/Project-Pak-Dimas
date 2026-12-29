@@ -39,5 +39,6 @@ unset($_SESSION['scene6_result']);
             <a href="#" class="xr-btn xr-btn-primary xr-btn-center" style="margin-top: 40px;">Lanjut ke Simulasi Konsekuensi</a>
         </section>
     </main>
+    <?php $target_page_title = "Hasil Keputusan"; require_once __DIR__ . '/../includes/splash.php'; ?>
 </body>
 </html>

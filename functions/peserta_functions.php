@@ -99,17 +99,39 @@ function getLiterasiDigitalAktif(): ?array
 
 /**
  * Mengambil data attempt Pretest yang sudah selesai dari seorang peserta.
- * Digunakan di awal Dashboard SRL untuk menampilkan skor awal (baseline).
+ * FIX: Menggunakan jenis_test_id = 1 langsung (bukan string nama) agar lebih robust.
  */
 function getLatestFinishedPretest(int $pesertaId): ?array
 {
     $conn = getConnection();
-    // Cari attempt dengan status selesai dan jenis tesnya "Pretest"
+    // Gunakan ID 1 = Pretest (Sesuai tabel jenis_test Anda)
     $query = "
         SELECT ht.* 
         FROM hasil_test ht
-        JOIN jenis_test jt ON ht.jenis_test_id = jt.id
-        WHERE ht.peserta_id = ? AND ht.status = 'selesai' AND jt.nama_jenis = 'Pretest'
+        WHERE ht.peserta_id = ? AND ht.jenis_test_id = 1 AND ht.status = 'selesai'
+        ORDER BY ht.waktu_selesai DESC 
+        LIMIT 1
+    ";
+    $stmt = mysqli_prepare($conn, $query);
+    mysqli_stmt_bind_param($stmt, 'i', $pesertaId);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    return $row ?: null;
+}
+
+/**
+ * Mengambil data attempt Posttest yang sudah selesai.
+ * FIX: Menggunakan jenis_test_id = 3 langsung agar tidak gagal karena spasi di nama_jenis ('Post Test' vs 'Posttest').
+ */
+function getLatestFinishedPosttest(int $pesertaId): ?array
+{
+    $conn = getConnection();
+    // Gunakan ID 3 = Posttest (Sesuai tabel jenis_test Anda)
+    $query = "
+        SELECT ht.* 
+        FROM hasil_test ht
+        WHERE ht.peserta_id = ? AND ht.jenis_test_id = 3 AND ht.status = 'selesai'
         ORDER BY ht.waktu_selesai DESC 
         LIMIT 1
     ";
@@ -209,17 +231,269 @@ function getRandomBeritaAktif(): ?array
 
 /**
  * Menyimpan keputusan akhir dari Scene 6.
+ * FIX: String bind param diperbaiki menjadi 7 karakter (iisissi) sesuai 7 variabel.
  */
-function saveScene6Decision(int $pesertaId, int $beritaId, string $kesimpulan, bool $isCorrect, string $alasanJson, string $tindakan, int $keyakinan): int
+function saveScene6Decision(int $pesertaId, int $beritaId, string $kesimpulan, int $isCorrect, string $alasanJson, string $tindakan, int $keyakinan): int
 {
     $conn = getConnection();
+    
+    // FIX: MariaDB strict mode menolak string kosong untuk JSON. Paksa jadi array kosong '[]' jika null/kosong.
+    if (empty($alasanJson) || $alasanJson === '') {
+        $alasanJson = '[]';
+    }
+
     $stmt = mysqli_prepare($conn, "
         INSERT INTO decisions (peserta_id, berita_id, kesimpulan, is_correct, alasan, tindakan, keyakinan) 
         VALUES (?, ?, ?, ?, ?, ?, ?)
     ");
-    mysqli_stmt_bind_param($stmt, 'iissssi', $pesertaId, $beritaId, $kesimpulan, $isCorrect, $alasanJson, $tindakan, $keyakinan);
+    
+    // KOREKSI PENTING: String harus 7 karakter untuk 7 variabel!
+    // i = pesertaId (int)
+    // i = beritaId (int)
+    // s = kesimpulan (string)
+    // i = isCorrect (int) -> Diubah dari s ke i
+    // s = alasanJson (string)
+    // s = tindakan (string)
+    // i = keyakinan (int)
+    mysqli_stmt_bind_param($stmt, 'iisissi', $pesertaId, $beritaId, $kesimpulan, $isCorrect, $alasanJson, $tindakan, $keyakinan);
+    
+    $success = mysqli_stmt_execute($stmt);
+    
+    // DEBUG: Cek apakah insert berhasil. Jika gagal, log errornya.
+    if (!$success) {
+        error_log("DB Error Scene 6: " . mysqli_stmt_error($stmt));
+        mysqli_stmt_close($stmt);
+        return 0; // Kembalikan 0 jika gagal
+    }
+    
+    $id = (int) mysqli_insert_id($conn);
+    mysqli_stmt_close($stmt);
+    return $id;
+}
+
+/**
+ * Mengambil data keputusan (Scene 6) untuk berita yang sedang aktif
+ * di sesi peserta ini. Digunakan di Scene 7 untuk menampilkan review
+ * dan menghitung konsekuensi.
+ */
+function getDecisionForCurrentCase(int $pesertaId, int $beritaId): ?array
+{
+    $conn = getConnection();
+    $stmt = mysqli_prepare($conn, "SELECT * FROM decisions WHERE peserta_id = ? AND berita_id = ? ORDER BY created_at DESC LIMIT 1");
+    mysqli_stmt_bind_param($stmt, 'ii', $pesertaId, $beritaId);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    return $row ?: null;
+}
+
+/**
+ * Menyimpan log konsekuensi dan refleksi dari Scene 7.
+ * Ini mencatat perubahan keyakinan (SRL Zimmerman) dan tindakan lanjutan.
+ */
+function saveScene7Consequence(
+    int $pesertaId, 
+    int $decisionId, 
+    string $consequenceStatus, 
+    string $situationalAnswerJson, 
+    string $followUpActionJson, 
+    int $confidenceBefore, 
+    int $confidenceAfter
+): int {
+    $conn = getConnection();
+    $stmt = mysqli_prepare($conn, "
+        INSERT INTO consequence 
+        (peserta_id, decision_id, consequence_status, situational_answer, follow_up_action, confidence_before, confidence_after) 
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ");
+    // i=int, i=int, s=string, s=string (json), s=string (json), i=int, i=int
+    mysqli_stmt_bind_param($stmt, 'iissiii', $pesertaId, $decisionId, $consequenceStatus, $situationalAnswerJson, $followUpActionJson, $confidenceBefore, $confidenceAfter);
     mysqli_stmt_execute($stmt);
     $id = (int) mysqli_insert_id($conn);
     mysqli_stmt_close($stmt);
+    return $id;
+}
+
+/**
+ * Menyimpan log refleksi Scene 8 (Termasuk Evidence URL JSON).
+ */
+function saveScene8Reflection(
+    int $pesertaId, 
+    int $srlPlanId, 
+    int $decisionId, 
+    string $evidenceValidJson, 
+    string $evidenceInvalidJson, 
+    int $selfEvalScore, 
+    string $attributionJson, 
+    string $reflectionNotes, 
+    int $satisfactionScore, 
+    string $improvementPlanJson
+): int {
+    $conn = getConnection();
+    $stmt = mysqli_prepare($conn, "
+        INSERT INTO scene8_reflection 
+        (peserta_id, srl_plan_id, decision_id, evidence_valid_json, evidence_invalid_json, self_evaluation_score, attribution_json, reflection_notes, learning_satisfaction, improvement_plan_json) 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+    // i i i s s i s s i s -> 10 variables
+    mysqli_stmt_bind_param($stmt, 'iiissisiss', 
+        $pesertaId, $srlPlanId, $decisionId, $evidenceValidJson, $evidenceInvalidJson, 
+        $selfEvalScore, $attributionJson, $reflectionNotes, $satisfactionScore, $improvementPlanJson
+    );
+    
+    $success = mysqli_stmt_execute($stmt);
+    if (!$success) { error_log("DB Error Scene 8: " . mysqli_stmt_error($stmt)); return 0; }
+    
+    $id = (int) mysqli_insert_id($conn);
+    mysqli_stmt_close($stmt);
+    return $id;
+}
+
+/**
+ * Mengambil data refleksi Scene 8 berdasarkan Peserta ID.
+ * Digunakan di Scene 9 untuk Adaptive Feedback (Domain Parsing URL).
+ */
+function getScene8ReflectionByPesertaId(int $pesertaId): ?array
+{
+    $conn = getConnection();
+    $stmt = mysqli_prepare($conn, "SELECT * FROM scene8_reflection WHERE peserta_id = ? ORDER BY created_at DESC LIMIT 1");
+    mysqli_stmt_bind_param($stmt, 'i', $pesertaId);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    return $row ?: null;
+}
+
+
+
+
+/**
+ * Menyimpan log Self-Evaluation Scene 10 (sebelum Posttest dikerjakan).
+ */
+function saveScene10SelfEval(int $pesertaId, int $srlPlanId, string $targetAchieved, string $achievementReasonJson, int $finalSatisfaction): int
+{
+    $conn = getConnection();
+    if (empty($achievementReasonJson) || $achievementReasonJson === '') $achievementReasonJson = '[]';
+
+    $stmt = mysqli_prepare($conn, "
+        INSERT INTO scene10_self_eval 
+        (peserta_id, srl_plan_id, target_achieved, achievement_reason, final_satisfaction) 
+        VALUES (?, ?, ?, ?, ?)
+    ");
+    // i i s s i
+    mysqli_stmt_bind_param($stmt, 'iissi', $pesertaId, $srlPlanId, $targetAchieved, $achievementReasonJson, $finalSatisfaction);
+    
+    $success = mysqli_stmt_execute($stmt);
+    if (!$success) { error_log("DB Error Scene 10: " . mysqli_stmt_error($stmt)); return 0; }
+    
+    $id = (int) mysqli_insert_id($conn);
+    mysqli_stmt_close($stmt);
+    return $id;
+}
+
+/**
+ * Mengambil data evaluasi diri Scene 10 berdasarkan Peserta ID.
+ * Digunakan di Scene 11 Closure untuk mendapatkan scene10_self_eval_id.
+ */
+function getScene10ReflectionByPesertaId(int $pesertaId): ?array
+{
+    $conn = getConnection();
+    $stmt = mysqli_prepare($conn, "SELECT * FROM scene10_self_eval WHERE peserta_id = ? ORDER BY created_at DESC LIMIT 1");
+    mysqli_stmt_bind_param($stmt, 'i', $pesertaId);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    return $row ?: null;
+}
+
+/**
+ * Menyimpan log Closure & Achievement Recognition (Scene 11).
+ */
+function saveScene11Closure(int $pesertaId, int $srlPlanId, int $decisionId, int $scene10SelfEvalId, int $finalSatisfaction, string $targetAchieved, string $improvementPlanJson, string $competenceBadgesJson, string $nGainCategory, string $sertifikatStatus): int
+{
+    $conn = getConnection();
+    
+    // JSON validation fallback
+    if (empty($improvementPlanJson) || $improvementPlanJson === '') $improvementPlanJson = '[]';
+    if (empty($competenceBadgesJson) || $competenceBadgesJson === '') $competenceBadgesJson = '[]';
+
+    $stmt = mysqli_prepare($conn, "
+        INSERT INTO scene11_closure 
+        (peserta_id, srl_plan_id, decision_id, scene10_self_eval_id, final_satisfaction, target_achieved, improvement_plan_json, competence_badges_json, n_gain_category, sertifikat_status) 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+    
+    if (!$stmt) {
+        die("SQL ERROR pada Scene 11 Closure: " . mysqli_error($conn));
+    }
+
+    mysqli_stmt_bind_param($stmt, 'iiiissssss', 
+        $pesertaId, $srlPlanId, $decisionId, $scene10SelfEvalId, 
+        $finalSatisfaction, $targetAchieved, $improvementPlanJson, $competenceBadgesJson, 
+        $nGainCategory, $sertifikatStatus
+    );
+    
+    mysqli_stmt_execute($stmt);
+    $id = (int) mysqli_insert_id($conn);
+    mysqli_stmt_close($stmt);
+    
+    return $id;
+}
+
+/**
+ * Mengupdate Email Peserta di Database (Dipanggil di Scene 11).
+ */
+function updatePesertaEmail(int $pesertaId, string $email): bool
+{
+    $conn = getConnection();
+    $stmt = mysqli_prepare($conn, "UPDATE peserta SET email = ? WHERE id = ?");
+    if (!$stmt) { die("SQL ERROR updatePesertaEmail: " . mysqli_error($conn)); }
+    mysqli_stmt_bind_param($stmt, 'si', $email, $pesertaId);
+    $success = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    return $success;
+}
+
+/**
+ * Menyimpan log Evaluasi & Research Analytics (Scene 12).
+ */
+function saveScene12Result(int $pesertaId, int $srlPlanId, int $decisionId, int $scene10SelfEvalId, int $scene11ClosureId, float $pretestScore, float $posttestScore, float $nGain, string $nGainCategory, string $competenceBadges, int $finalSatisfaction, string $targetAchieved, string $improvementPlanJson, int $experienceRating, ?string $experienceComment, bool $researchConsent): int
+{
+    $conn = getConnection();
+    
+    // JSON validation fallback
+    if (empty($competenceBadges) || $competenceBadges === '') $competenceBadges = '[]';
+    if (empty($improvementPlanJson) || $improvementPlanJson === '') $improvementPlanJson = '[]';
+    if (empty($experienceComment) || $experienceComment === '') $experienceComment = null;
+
+    $stmt = mysqli_prepare($conn, "
+        INSERT INTO scene12_result 
+        (peserta_id, srl_plan_id, decision_id, scene10_self_eval_id, scene11_closure_id, pretest_score, posttest_score, n_gain, n_gain_category, competence_badges, final_satisfaction, target_achieved, improvement_plan_json, experience_rating, experience_comment, research_consent) 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+    
+    if (!$stmt) {
+        die("SQL ERROR pada Scene 12 Result: " . mysqli_error($conn));
+    }
+
+    // researchConsent (bool) di-cast ke int agar cocok dengan tipe 'i'
+    $researchConsentInt = (int) $researchConsent;
+
+    // 16 variabel, 16 karakter tipe: i i i i i d d d s s i s s i s i
+    mysqli_stmt_bind_param($stmt, 'iiiiidddssissisi',
+        $pesertaId, $srlPlanId, $decisionId, $scene10SelfEvalId, $scene11ClosureId,
+        $pretestScore, $posttestScore, $nGain, $nGainCategory, $competenceBadges,
+        $finalSatisfaction, $targetAchieved, $improvementPlanJson,
+        $experienceRating, $experienceComment, $researchConsentInt
+    );
+
+    $success = mysqli_stmt_execute($stmt);
+    if (!$success) {
+        error_log("DB Error Scene 12: " . mysqli_stmt_error($stmt));
+    }
+
+    $id = (int) mysqli_insert_id($conn);
+    mysqli_stmt_close($stmt);
+    
     return $id;
 }

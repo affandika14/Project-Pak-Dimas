@@ -63,5 +63,6 @@ unset($jenis);
             </div>
         </section>
     </main>
+    <?php $target_page_title = "Daftar Tes"; require_once __DIR__ . '/../includes/splash.php'; ?>
 </body>
 </html>

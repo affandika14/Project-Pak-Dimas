@@ -27,5 +27,6 @@ $peserta = requirePesertaSession();
             <p class="xr-body">Card Tujuan Belajar &amp; Rencana Belajar akan tampil di sini pada langkah berikutnya.</p>
         </section>
     </main>
+    <?php $target_page_title = "Dashboard"; require_once __DIR__ . '/../includes/splash.php'; ?>
 </body>
 </html>

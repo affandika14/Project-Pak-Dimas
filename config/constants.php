@@ -14,7 +14,7 @@ define('BASE_PATH', dirname(__DIR__));
 // Base URL aplikasi. Sesuaikan jika folder project berbeda saat deploy.
 // Contoh XAMPP: http://localhost/vr-learning-companion
 // define('BASE_URL', 'http://localhost/vr-learning-companion');
-define('BASE_URL', 'https://project-pak-dimas.apanproject.my.id');
+define('BASE_URL', 'https://project-pak-dodik.apanproject.my.id');
 
 // Role aplikasi
 define('ROLE_ADMIN', 'admin');
@@ -38,3 +38,11 @@ define('ALLOWED_IMAGE_EXT', ['jpg', 'jpeg', 'png', 'webp']);
 // Aplikasi
 define('APP_NAME', 'VR Literasi Digital');
 define('APP_DEBUG', true); // set false saat production
+
+
+// Sertifikat Scene 11
+define('CERT_TEMPLATE_PATH', BASE_PATH . '/assets/images/sertifikat_template.png');
+define('CERT_FONT_SERIF_BOLD', BASE_PATH . '/assets/fonts/PlayfairDisplay-Bold.ttf');
+define('CERT_FONT_SANS_REGULAR', BASE_PATH . '/assets/fonts/Poppins-Regular.ttf');
+define('CERT_FONT_SANS_BOLD', BASE_PATH . '/assets/fonts/Poppins-Bold.ttf');
+define('CERT_OUTPUT_DIR', BASE_PATH . '/uploads/sertifikat/');

@@ -127,5 +127,6 @@ if (!$berita) {
         }
     }
     </script>
+    <?php $target_page_title = "Orientasi Kasus"; require_once __DIR__ . '/../includes/splash.php'; ?>
 </body>
 </html>

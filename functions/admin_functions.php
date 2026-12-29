@@ -13,9 +13,9 @@
 function getAllKasus(): array
 {
     $conn = getConnection();
-    $query = "SELECT k.*, jt.nama_jenis 
-              FROM kasus k 
-              LEFT JOIN jenis_test jt ON k.jenis_test_id = jt.id 
+    $query = "SELECT k.*, jt.nama_jenis
+              FROM kasus k
+              LEFT JOIN jenis_test jt ON k.jenis_test_id = jt.id
               ORDER BY k.jenis_test_id ASC, k.urutan ASC, k.id ASC";
     $result = mysqli_query($conn, $query);
     $rows = [];
@@ -246,14 +246,49 @@ function getPesertaById(int $pesertaId): ?array
 // FUNGSI BERITA KASUS (SCENE 4)
 // =====================================================================
 
-function getAllBeritaAdmin(): array
+function getAllBeritaAdmin(?string $q = null, ?string $filterStatusKebenaran = null, ?string $filterStatus = null): array
 {
     $conn = getConnection();
-    $result = mysqli_query($conn, "SELECT * FROM berita ORDER BY id DESC");
+    $sql = "SELECT * FROM berita WHERE 1=1";
+    $params = [];
+    $types = "";
+
+    if ($q !== null && $q !== '') {
+        $sql .= " AND (judul LIKE ? OR ringkasan LIKE ? OR isi LIKE ?)";
+        $params[] = '%' . $q . '%';
+        $params[] = '%' . $q . '%';
+        $params[] = '%' . $q . '%';
+        $types .= "sss";
+    }
+
+    if ($filterStatusKebenaran !== null && $filterStatusKebenaran !== '' && $filterStatusKebenaran !== 'semua') {
+        $sql .= " AND status_kebenaran = ?";
+        $params[] = $filterStatusKebenaran;
+        $types .= "s";
+    }
+
+    if ($filterStatus !== null && $filterStatus !== '' && $filterStatus !== 'semua') {
+        $sql .= " AND status = ?";
+        $params[] = $filterStatus;
+        $types .= "s";
+    }
+
+    $sql .= " ORDER BY id DESC";
+
+    $stmt = mysqli_prepare($conn, $sql);
+
+    if (!empty($params)) {
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+    }
+
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+
     $rows = [];
     while ($row = mysqli_fetch_assoc($result)) {
         $rows[] = $row;
     }
+    mysqli_stmt_close($stmt);
     return $rows;
 }
 

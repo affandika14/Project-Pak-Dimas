@@ -125,7 +125,7 @@ function getSoalAktifByJenisTest(int $jenisTestId): array
  * UPDATE SCENE 2: Sekarang menghitung skor_interpretation, skor_analysis,
  * skor_evaluation, skor_inference, skor_explanation.
  */
-function saveJawabanAndFinish(int $attemptId, int $jenisTestId, array $jawabanPerSoal): float
+function saveJawabanAndFinish(int $attemptId, int $jenisTestId, array $jawabanPerSoal, ?int $durasiDetik = null): float
 {
     $conn = getConnection();
     $soalList = getSoalAktifByJenisTest($jenisTestId);
@@ -165,25 +165,27 @@ function saveJawabanAndFinish(int $attemptId, int $jenisTestId, array $jawabanPe
     }
     mysqli_stmt_close($stmtInsert);
 
-    // Update hasil_test dengan total nilai, waktu selesai, dan 5 skor indikator
+    // Update hasil_test dengan total nilai, waktu selesai, durasi pengerjaan,
+    // dan 5 skor indikator
     $stmtUpdate = mysqli_prepare(
         $conn,
-        "UPDATE hasil_test 
-         SET nilai = ?, waktu_selesai = NOW(), status = 'selesai', 
-             skor_interpretation = ?, skor_analysis = ?, skor_evaluation = ?, 
-             skor_inference = ?, skor_explanation = ? 
+        "UPDATE hasil_test
+         SET nilai = ?, waktu_selesai = NOW(), durasi_detik = ?, status = 'selesai',
+             skor_interpretation = ?, skor_analysis = ?, skor_evaluation = ?,
+             skor_inference = ?, skor_explanation = ?
          WHERE id = ?"
     );
-    
+
     mysqli_stmt_bind_param(
-        $stmtUpdate, 
-        'ddddddi', 
-        $totalNilai, 
-        $skorFacione['Interpretation'], 
-        $skorFacione['Analysis'], 
-        $skorFacione['Evaluation'], 
-        $skorFacione['Inference'], 
-        $skorFacione['Explanation'], 
+        $stmtUpdate,
+        'didddddi',
+        $totalNilai,
+        $durasiDetik,
+        $skorFacione['Interpretation'],
+        $skorFacione['Analysis'],
+        $skorFacione['Evaluation'],
+        $skorFacione['Inference'],
+        $skorFacione['Explanation'],
         $attemptId
     );
     
@@ -191,6 +193,40 @@ function saveJawabanAndFinish(int $attemptId, int $jenisTestId, array $jawabanPe
     mysqli_stmt_close($stmtUpdate);
 
     return $totalNilai;
+}
+
+/**
+ * Mengambil 1 kasus AKTIF secara acak untuk 1 jenis tes tertentu.
+ * Dipakai Pretest: 1 kasus acak ditampilkan, soalnya mengikuti kasus itu.
+ */
+function getRandomKasusAktifByJenisTest(int $jenisTestId): ?array
+{
+    $conn = getConnection();
+    $stmt = mysqli_prepare($conn, "SELECT id, judul, konten FROM kasus WHERE jenis_test_id = ? AND status = 'aktif' ORDER BY RAND() LIMIT 1");
+    mysqli_stmt_bind_param($stmt, 'i', $jenisTestId);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    return $row ?: null;
+}
+
+/**
+ * Mengambil seluruh soal AKTIF untuk 1 kasus tertentu.
+ * Pretest: 1 kasus -> 10 soal (2 per indikator Facione).
+ */
+function getSoalAktifByKasus(int $kasusId): array
+{
+    $conn = getConnection();
+    $stmt = mysqli_prepare($conn, "SELECT id, pertanyaan, pilihan_a, pilihan_b, pilihan_c, pilihan_d, jawaban_benar, bobot_nilai, kasus_id, indikator FROM soal WHERE kasus_id = ? AND status = 'aktif' ORDER BY FIELD(indikator, 'Interpretation','Analysis','Evaluation','Inference','Explanation'), id ASC");
+    mysqli_stmt_bind_param($stmt, 'i', $kasusId);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    $rows = [];
+    while ($row = mysqli_fetch_assoc($result)) {
+        $rows[] = $row;
+    }
+    mysqli_stmt_close($stmt);
+    return $rows;
 }
 
 /**

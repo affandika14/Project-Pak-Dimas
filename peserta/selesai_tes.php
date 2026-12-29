@@ -38,6 +38,9 @@ foreach ($jawabanMentah as $soalId => $pilihan) {
     }
 }
 
-saveJawabanAndFinish($attemptId, (int) $attempt['jenis_test_id'], $jawabanBersih);
+// Waktu pengerjaan (detik) dari timer maju di kerjakan_tes.php
+$durasiDetik = isset($_POST['durasi_detik']) ? max(0, (int) $_POST['durasi_detik']) : null;
+
+saveJawabanAndFinish($attemptId, (int) $attempt['jenis_test_id'], $jawabanBersih, $durasiDetik);
 
 redirectTo(BASE_URL . '/peserta/hasil_tes.php?attempt_id=' . $attemptId);

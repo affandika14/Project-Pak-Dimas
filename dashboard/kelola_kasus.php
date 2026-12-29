@@ -111,6 +111,33 @@ if ($isAjax) {
 // Load Data untuk Halaman Utama
  $daftarKasus = getAllKasus();
  $daftarJenisTest = getActiveJenisTest();
+ // Filter daftar kasus (search + jenis tes + status)
+$q = trim($_GET['q'] ?? '');
+$filterJenis = (int) ($_GET['jenis'] ?? 0);
+$filterStatus = trim($_GET['status'] ?? '');
+
+if ($q !== '' || $filterJenis > 0 || $filterStatus !== '') {
+    $daftarKasus = array_values(array_filter($daftarKasus, function ($k) use ($q, $filterJenis, $filterStatus) {
+        if ($filterJenis > 0 && (int) ($k['jenis_test_id'] ?? 0) !== $filterJenis) {
+            return false;
+        }
+        if ($filterStatus !== '' && $filterStatus !== 'semua' && ($k['status'] ?? '') !== $filterStatus) {
+            return false;
+        }
+        if ($q !== '') {
+            $haystack = implode(' ', [
+                $k['id'] ?? '',
+                $k['judul'] ?? '',
+                $k['konten'] ?? '',
+                $k['nama_jenis'] ?? '',
+            ]);
+            if (mb_stripos($haystack, $q) === false) {
+                return false;
+            }
+        }
+        return true;
+    }));
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -142,6 +169,9 @@ if ($isAjax) {
         .action-link:hover { text-decoration: underline; }
         .action-delete { color: #dc2626; }
         .flash-success { background: #dcfce7; color: #166534; padding: 12px; border-radius: 6px; margin-bottom: 20px; border: 1px solid #bbf7d0; }
+        .filter-bar { display: flex; gap: 10px; margin-bottom: 15px; align-items: center; }
+        .filter-bar input, .filter-bar select { margin-bottom: 0; width: auto; }
+        .filter-bar input[type="text"] { flex: 1; min-width: 160px; }
     </style>
 </head>
 <body>
@@ -171,6 +201,26 @@ if ($isAjax) {
         <!-- Tabel Daftar Kasus -->
         <div class="table-panel">
             <h2>Daftar Kasus Simulasi</h2>
+                <form method="GET" action="" class="filter-bar">
+                    <input type="text" name="q" value="<?= escapeOutput($q) ?>" placeholder="Cari judul, narasi, jenis tes...">
+                    <select name="jenis" onchange="this.form.submit()">
+                        <option value="0">Semua Jenis Tes</option>
+                        <?php foreach ($daftarJenisTest as $jt): ?>
+                            <option value="<?= (int) $jt['id'] ?>" <?= $filterJenis === (int) $jt['id'] ? 'selected' : '' ?>>
+                                <?= escapeOutput($jt['nama_jenis']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select name="status" onchange="this.form.submit()">
+                        <option value="">Semua Status</option>
+                        <option value="aktif" <?= $filterStatus === 'aktif' ? 'selected' : '' ?>>Aktif</option>
+                        <option value="nonaktif" <?= $filterStatus === 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option>
+                    </select>
+                    <button type="submit" class="btn-submit">Cari</button>
+                    <?php if ($q !== '' || $filterJenis > 0 || $filterStatus !== ''): ?>
+                        <a href="<?= BASE_URL ?>/dashboard/kelola_kasus.php" class="btn-batal">Reset</a>
+                    <?php endif; ?>
+                </form>
             <table>
                 <thead>
                     <tr>

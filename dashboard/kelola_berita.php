@@ -38,7 +38,11 @@ if (isset($_GET['act']) && $_GET['act'] === 'edit' && isset($_GET['id']) && isAd
     $formData = getBeritaById((int) $_GET['id']);
 }
 
- $daftarBerita = getAllBeritaAdmin();
+ $q = trim($_GET['q'] ?? '');
+ $filterStatusKebenaran = trim($_GET['kebenaran'] ?? '');
+ $filterStatus = trim($_GET['status'] ?? '');
+
+ $daftarBerita = getAllBeritaAdmin($q, $filterStatusKebenaran, $filterStatus);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -66,6 +70,9 @@ if (isset($_GET['act']) && $_GET['act'] === 'edit' && isset($_GET['id']) && isAd
         .action-link { color: #2563eb; text-decoration: none; font-weight: 500; font-size: 13px; }
         .action-delete { color: #dc2626; }
         .flash-success { background: #dcfce7; color: #166534; padding: 12px; border-radius: 6px; margin-bottom: 20px; border: 1px solid #bbf7d0; }
+        .filter-bar { display: flex; gap: 10px; margin-bottom: 15px; align-items: center; }
+        .filter-bar input, .filter-bar select { margin-bottom: 0; width: auto; }
+        .filter-bar input[type="text"] { flex: 1; min-width: 160px; }
         .badge-truth { padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
         .truth-hoaks { background: #fee2e2; color: #b91c1c; }
         .truth-valid { background: #dcfce7; color: #166534; }
@@ -130,6 +137,25 @@ if (isset($_GET['act']) && $_GET['act'] === 'edit' && isset($_GET['id']) && isAd
             <!-- Tabel Daftar Berita -->
             <div class="table-panel">
                 <h2>Daftar Berita Kasus</h2>
+                <form method="GET" action="" class="filter-bar">
+                    <input type="text" name="q" value="<?= escapeOutput($q) ?>" placeholder="Cari judul, ringkasan, isi...">
+                    <select name="kebenaran" onchange="this.form.submit()">
+                        <option value="">Semua Kebenaran</option>
+                        <option value="hoaks" <?= $filterStatusKebenaran === 'hoaks' ? 'selected' : '' ?>>Hoaks</option>
+                        <option value="phishing" <?= $filterStatusKebenaran === 'phishing' ? 'selected' : '' ?>>Phishing</option>
+                        <option value="kebocoran_data" <?= $filterStatusKebenaran === 'kebocoran_data' ? 'selected' : '' ?>>Kebocoran Data</option>
+                        <option value="valid" <?= $filterStatusKebenaran === 'valid' ? 'selected' : '' ?>>Valid</option>
+                    </select>
+                    <select name="status" onchange="this.form.submit()">
+                        <option value="">Semua Status</option>
+                        <option value="aktif" <?= $filterStatus === 'aktif' ? 'selected' : '' ?>>Aktif</option>
+                        <option value="nonaktif" <?= $filterStatus === 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option>
+                    </select>
+                    <button type="submit" class="btn-submit">Cari</button>
+                    <?php if ($q !== '' || $filterStatusKebenaran !== '' || $filterStatus !== ''): ?>
+                        <a href="<?= BASE_URL ?>/dashboard/kelola_berita.php" class="btn-batal">Reset</a>
+                    <?php endif; ?>
+                </form>
                 <table>
                     <thead>
                         <tr>

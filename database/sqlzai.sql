@@ -346,3 +346,142 @@ CREATE TABLE `kasus_bukti` (
   CONSTRAINT `fk_bukti_kasus`
     FOREIGN KEY (`kasus_id`) REFERENCES `kasus`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =========================================================
+-- SKEMA DATABASE FINAL (SCENE 8 - 12)
+-- =========================================================
+
+-- 1. Tabel Scene 8: Refleksi Diri + Input Bukti URL
+CREATE TABLE `scene8_reflection` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `peserta_id` int(10) UNSIGNED NOT NULL,
+  `srl_plan_id` int(10) UNSIGNED NOT NULL,
+  `decision_id` int(10) UNSIGNED NOT NULL COMMENT 'Relasi ke keputusan Scene 6',
+  `evidence_valid_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`evidence_valid_json`)),
+  `evidence_invalid_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`evidence_invalid_json`)),
+  `self_evaluation_score` int(11) NOT NULL DEFAULT 3 COMMENT 'Skor evaluasi diri 1-5',
+  `attribution_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`attribution_json`)) COMMENT 'Alasan berhasil/gagal',
+  `reflection_notes` text DEFAULT NULL COMMENT 'Catatan refleksi terbuka',
+  `learning_satisfaction` int(11) NOT NULL DEFAULT 3 COMMENT 'Kepuasan belajar 1-5',
+  `improvement_plan_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`improvement_plan_json`)) COMMENT 'Rencana perbaikan feed-forward',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `fk_scene8_peserta` (`peserta_id`),
+  KEY `fk_scene8_srl_plan` (`srl_plan_id`),
+  KEY `fk_scene8_decision` (`decision_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2. Tabel Scene 10: Pre-Posttest Evaluation (Sebelum kerjakan posttest)
+CREATE TABLE `scene10_prereflection` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `peserta_id` int(10) UNSIGNED NOT NULL,
+  `target_achieved_status` enum('Ya','Sebagian','Belum') NOT NULL DEFAULT 'Sebagian',
+  `reason_not_achieved_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`reason_not_achieved_json`)),
+  `learning_satisfaction_score` int(11) NOT NULL DEFAULT 3 COMMENT 'Kepuasan belajar 1-5',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `fk_scene10_preref_peserta` (`peserta_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 3. Tabel Scene 11: Completion & Certificate
+CREATE TABLE `scene11_completion` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `peserta_id` int(10) UNSIGNED NOT NULL,
+  `email_certificate` varchar(255) DEFAULT NULL COMMENT 'Email tujuan kirim sertifikat',
+  `certificate_sent_status` tinyint(1) NOT NULL DEFAULT 0 COMMENT '0=Belum dikirim, 1=Sudah dikirim',
+  `badges_earned_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`badges_earned_json`)),
+  `self_appraisal_status` enum('Tercapai','Hampir tercapai','Belum tercapai') NOT NULL DEFAULT 'Hampir tercapai',
+  `self_appraisal_notes` text DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `fk_scene11_peserta` (`peserta_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 4. Tabel Scene 12: Research Angket & Consent
+CREATE TABLE `scene12_angket` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `peserta_id` int(10) UNSIGNED NOT NULL,
+  `q1` tinyint(1) NOT NULL DEFAULT 0,
+  `q2` tinyint(1) NOT NULL DEFAULT 0,
+  `q3` tinyint(1) NOT NULL DEFAULT 0,
+  `q4` tinyint(1) NOT NULL DEFAULT 0,
+  `q5` tinyint(1) NOT NULL DEFAULT 0,
+  `q6` tinyint(1) NOT NULL DEFAULT 0,
+  `q7` tinyint(1) NOT NULL DEFAULT 0,
+  `q8` tinyint(1) NOT NULL DEFAULT 0,
+  `q9` tinyint(1) NOT NULL DEFAULT 0,
+  `q10` tinyint(1) NOT NULL DEFAULT 0,
+  `q11` tinyint(1) NOT NULL DEFAULT 0,
+  `q12` tinyint(1) NOT NULL DEFAULT 0,
+  `q13` tinyint(1) NOT NULL DEFAULT 0,
+  `q14` tinyint(1) NOT NULL DEFAULT 0,
+  `q15` tinyint(1) NOT NULL DEFAULT 0,
+  `q16` tinyint(1) NOT NULL DEFAULT 0,
+  `q17` tinyint(1) NOT NULL DEFAULT 0,
+  `q18` tinyint(1) NOT NULL DEFAULT 0,
+  `q19` tinyint(1) NOT NULL DEFAULT 0,
+  `q20` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Placeholder SEM-PLS scale 1-5',
+  `vr_rating_score` int(11) NOT NULL DEFAULT 3 COMMENT 'Rating kepuasan VR 1-5',
+  `vr_comment` varchar(200) DEFAULT NULL COMMENT 'Komentar singkat mahasiswa',
+  `consent_data` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Centang persetujuan data tes',
+  `consent_log` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Centang persetujuan log VR',
+  `consent_public` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Centang persetujuan publikasi anonim',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `fk_scene12_peserta` (`peserta_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Foreign Keys (Opsional tapi bagus untuk keamanan data)
+ALTER TABLE `scene8_reflection`
+  ADD CONSTRAINT `fk_scene8_peserta` FOREIGN KEY (`peserta_id`) REFERENCES `peserta` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_scene8_srl_plan` FOREIGN KEY (`srl_plan_id`) REFERENCES `srl_plan` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_scene8_decision` FOREIGN KEY (`decision_id`) REFERENCES `decisions` (`id`) ON DELETE CASCADE;
+
+  
+CREATE TABLE scene10_self_eval (
+  id int(10) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  peserta_id int(10) UNSIGNED NOT NULL,
+  srl_plan_id int(10) UNSIGNED NOT NULL,
+  target_achieved enum('Ya','Sebagian','Belum') NOT NULL DEFAULT 'Belum',
+  achievement_reason longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`achievement_reason`)),
+  final_satisfaction int(11) NOT NULL DEFAULT 3 COMMENT 'Skor 1-5',
+  created_at datetime NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Tabel untuk Scene 11 Closure & Achievement Recognition
+CREATE TABLE scene11_closure (
+  id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  peserta_id INT(10) UNSIGNED NOT NULL,
+  srl_plan_id INT(10) UNSIGNED NOT NULL,
+  decision_id INT(10) UNSIGNED NOT NULL,
+  scene10_self_eval_id INT(10) UNSIGNED NOT NULL,
+  final_satisfaction INT DEFAULT 3 COMMENT 'Skor 1-5',
+  target_achieved ENUM('Ya','Sebagian','Belum') DEFAULT 'Belum',
+  improvement_plan_json JSON DEFAULT NULL COMMENT 'Rencana perbaikan',
+  competence_badges_json JSON DEFAULT NULL COMMENT 'Badge Kompetensi',
+  n_gain_category ENUM('Tinggi','Sedang','Rendah') DEFAULT 'Rendah',
+  sertifikat_status ENUM('Generated','Pending','Failed') DEFAULT 'Pending',
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Tabel untuk Scene 12 Research Analytics & SEM-PLS Export
+CREATE TABLE scene12_result (
+  id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  peserta_id INT(10) UNSIGNED NOT NULL,
+  srl_plan_id INT(10) UNSIGNED NOT NULL,
+  decision_id INT(10) UNSIGNED NOT NULL,
+  scene10_self_eval_id INT(10) UNSIGNED NOT NULL,
+  scene11_closure_id INT(10) UNSIGNED NOT NULL,
+  pretest_score DECIMAL(6,2) DEFAULT 0.00,
+  posttest_score DECIMAL(6,2) DEFAULT 0.00,
+  n_gain DECIMAL(6,2) DEFAULT 0.00,
+  n_gain_category ENUM('Tinggi','Sedang','Rendah') DEFAULT 'Rendah',
+  competence_badges JSON DEFAULT NULL,
+  final_satisfaction INT DEFAULT 3,
+  target_achieved ENUM('Ya','Sebagian','Belum') DEFAULT 'Belum',
+  improvement_plan_json JSON DEFAULT NULL,
+  experience_rating INT DEFAULT 3 COMMENT 'Rating 1-5',
+  experience_comment TEXT DEFAULT NULL,
+  research_consent BOOLEAN DEFAULT FALSE,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

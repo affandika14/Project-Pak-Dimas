@@ -56,5 +56,6 @@ require_once __DIR__ . '/../includes/bootstrap.php';
     </main>
 
     <script src="<?= BASE_URL ?>/assets/js/peserta.js"></script>
+    <?php $target_page_title = $judul; require_once __DIR__ . '/../includes/splash.php'; ?>
 </body>
 </html>

@@ -34,6 +34,7 @@ require_once __DIR__ . '/../functions/security.php';
 require_once __DIR__ . '/../functions/admin_functions.php';
 require_once __DIR__ . '/../functions/peserta_functions.php';
 require_once __DIR__ . '/../functions/test_functions.php';
+require_once __DIR__ . '/../functions/certificate_functions.php';
 
 // Terapkan security header dasar di setiap request.
 applySecurityHeaders();

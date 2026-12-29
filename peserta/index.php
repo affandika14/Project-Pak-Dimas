@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/../includes/bootstrap.php';
 
- $errors = [];
+$errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $csrfToken = $_POST['csrf_token'] ?? '';
@@ -98,5 +98,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </main>
 
     <script src="<?= BASE_URL ?>/assets/js/peserta.js"></script>
+    <?php require_once __DIR__ . '/../includes/splash.php'; ?>
 </body>
 </html>

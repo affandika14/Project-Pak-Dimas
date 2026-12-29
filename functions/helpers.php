@@ -72,6 +72,21 @@ function formatTanggalIndo(?string $datetime): string
 }
 
 /**
+ * Format durasi pengerjaan (detik) ke "M menit S detik".
+ * Dari timer maju di kerjakan_tes.php (kolom durasi_detik hasil_test).
+ */
+function formatDurasi(?int $detik): string
+{
+    $detik = max(0, (int) $detik);
+    if ($detik === 0) {
+        return '-';
+    }
+    $m = intdiv($detik, 60);
+    $s = $detik % 60;
+    return ($m > 0 ? $m . ' menit ' : '') . $s . ' detik';
+}
+
+/**
  * Validasi apakah string merupakan angka desimal nilai yang valid (0-100
  * atau sesuai total bobot). Dipakai saat validasi input bobot soal.
  */

@@ -4,6 +4,13 @@
  * -----------------------------------------------------------------
  * Scene 6: Analysis & Decision Engine.
  * Mahasiswa memutuskan status berita, alasan, tindakan, dan tingkat keyakinan.
+ * 
+ * FIXES APPLIED:
+ * 1. Hapus HTML5 'required' di hidden step (penyebab tombol submit tidak bisa diklik).
+ * 2. Validasi dipindah ke Javascript saat klik Next.
+ * 3. Redirect POST dikembalikan ke scene7_consequence.php (penyebab looping).
+ * 4. Tombol submit di-disable saat diklik (cegah double submit loop).
+ * 5. Ditambahkan CSRF Token validation.
  * -----------------------------------------------------------------
  */
 require_once __DIR__ . '/../includes/bootstrap.php';
@@ -20,25 +27,45 @@ if (!isset($_SESSION['current_berita_id']) || !isset($_SESSION['current_berita_t
 
 // Handle Submit
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Validasi CSRF Token
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        die('Invalid CSRF Token!'); 
+    }
+
     $kesimpulan = cleanInput($_POST['kesimpulan'] ?? '');
-    $alasanJson = $_POST['alasan_json'] ?? '[]'; // Dari JS
+    $alasanJson = $_POST['alasan_json'] ?? '[]'; 
     $tindakan = cleanInput($_POST['tindakan'] ?? '');
     $keyakinan = (int) ($_POST['keyakinan'] ?? 3);
 
-    // Bandingkan dengan Ground Truth (Penentu Benar/Salah)
+    // Jika data kosong (bypass JS), kembali ke step 1
+    if (empty($kesimpulan) || empty($tindakan)) {
+        redirectTo(BASE_URL . '/peserta/scene6_decision.php');
+    }
+
+    // FIX: Hapus (bool). Buat ini murni integer 1 atau 0 agar DB MariaDB menerima.
     $isCorrect = ($kesimpulan === $groundTruth) ? 1 : 0;
+    
+    // FIX JSON: Jika JS kirim string kosong, paksa jadi array valid '[]'
+    if ($alasanJson === '') { $alasanJson = '[]'; }
 
     // Simpan ke DB
-    saveScene6Decision((int) $peserta['id'], $beritaId, $kesimpulan, (bool) $isCorrect, $alasanJson, $tindakan, $keyakinan);
+    $saveId = saveScene6Decision((int) $peserta['id'], $beritaId, $kesimpulan, $isCorrect, $alasanJson, $tindakan, $keyakinan);
 
-    // Simpan hasil ke session untuk ditampilkan di summary/Scene 7 nanti
+    // FIX LOOP: Jika DB gagal menyimpan (return 0), JANGAN redirect ke Scene 7!
+    if ($saveId === 0) {
+        die("Gagal menyimpan keputusan ke database. Silakan cek log error PHP atau refresh halaman.");
+    }
+
+    // Simpan hasil ke session (sebagai backup data UI)
     $_SESSION['scene6_result'] = [
         'kesimpulan' => $kesimpulan,
         'is_correct' => $isCorrect
     ];
 
-    // Redirect ke halaman hasil/Scene 7 (Untuk sementara ke halaman sukses dulu)
-    redirectTo(BASE_URL . '/peserta/scene6_result.php');
+    session_write_close();
+
+    // Redirect langsung ke Scene 7
+    redirectTo(BASE_URL . '/peserta/scene7_consequence.php');
 }
 ?>
 <!DOCTYPE html>
@@ -65,6 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <main class="xr-screen">
         <form id="decisionWizard" method="POST" action="" style="width: 100%; display: flex; flex-direction: column; align-items: center;">
             
+            <!-- CSRF Token Field -->
+            <?= csrfField() ?>
+
             <!-- STEP 1: Kesimpulan (Inference) -->
             <div class="xr-step active" data-step="1">
                 <section class="xr-content">
@@ -73,7 +103,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <p class="xr-body">Berdasarkan investigasi yang kamu lakukan, apakah berita/kasus ini termasuk ke dalam kategori mana?</p>
                     
                     <div class="check-group">
-                        <label class="check-item"><input type="radio" name="kesimpulan" value="hoaks" required> Hoaks</label>
+                        <!-- Hapus atribut required, validasi dipindah ke JS -->
+                        <label class="check-item"><input type="radio" name="kesimpulan" value="hoaks"> Hoaks</label>
                         <label class="check-item"><input type="radio" name="kesimpulan" value="phishing"> Phishing</label>
                         <label class="check-item"><input type="radio" name="kesimpulan" value="kebocoran_data"> Kebocoran Data</label>
                         <label class="check-item"><input type="radio" name="kesimpulan" value="valid"> Valid (Berita Asli)</label>
@@ -117,7 +148,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <p class="xr-body">Jika informasi ini muncul di timeline-mu, apa yang akan kamu lakukan?</p>
                     
                     <div class="check-group">
-                        <label class="check-item"><input type="radio" name="tindakan" value="melaporkan" required> Melaporkan ke admin</label>
+                        <!-- Hapus atribut required, validasi dipindah ke JS -->
+                        <label class="check-item"><input type="radio" name="tindakan" value="melaporkan"> Melaporkan ke admin</label>
                         <label class="check-item"><input type="radio" name="tindakan" value="menghapus"> Menghapus dari beranda</label>
                         <label class="check-item"><input type="radio" name="tindakan" value="tidak_menyebarkan"> Tidak menyebarkan</label>
                         <label class="check-item"><input type="radio" name="tindakan" value="mengingatkan"> Mengingatkan teman</label>
@@ -142,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <div class="slider-value" id="confidence_value">3 / 5</div>
                     </div>
 
-                    <button type="submit" class="xr-btn xr-btn-primary xr-btn-center" style="margin-top: 40px;">Konfirmasi Keputusan</button>
+                    <button type="submit" id="btn-submit-decision" class="xr-btn xr-btn-primary xr-btn-center" style="margin-top: 40px;">Konfirmasi Keputusan</button>
                 </section>
             </div>
 
@@ -152,7 +184,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <script>
     document.addEventListener('DOMContentLoaded', function() {
         const steps = document.querySelectorAll('.xr-step');
-        if (steps.length === 0) return;
+        const form = document.getElementById('decisionWizard');
+        if (steps.length === 0 || !form) return;
         let currentStep = 0;
 
         function updateView() {
@@ -164,10 +197,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         document.querySelectorAll('.next-step').forEach(btn => {
             btn.addEventListener('click', () => {
-                // Khusus Step 2, kumpulkan alasan ke JSON
+                // VALIDASI JS SEBELUM MAJU KE STEP SELANJUTNYA
+                // Ini menutup bug "tombol submit tidak bisa diklik" akibat HTML5 required di hidden step
+                
+                // Step 1: Kesimpulan
+                if (currentStep === 0) {
+                    const kesimpulan = document.querySelector('input[name="kesimpulan"]:checked');
+                    if (!kesimpulan) {
+                        alert('Pilih satu kesimpulan terlebih dahulu!');
+                        return;
+                    }
+                }
+
+                // Step 2: Alasan
                 if (currentStep === 1) {
                     const selectedReasons = Array.from(document.querySelectorAll('input[name="alasan[]"]:checked')).map(el => el.value);
+                    if (selectedReasons.length === 0) {
+                        alert('Pilih minimal 1 alasan!');
+                        return;
+                    }
                     document.getElementById('alasan_json_input').value = JSON.stringify(selectedReasons);
+                }
+
+                // Step 3: Tindakan
+                if (currentStep === 2) {
+                    const tindakan = document.querySelector('input[name="tindakan"]:checked');
+                    if (!tindakan) {
+                        alert('Pilih satu tindakan terlebih dahulu!');
+                        return;
+                    }
                 }
 
                 if (currentStep < steps.length - 1) {
@@ -192,7 +250,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         slider.addEventListener('input', function() {
             output.textContent = this.value + ' / 5';
         });
+
+        // FIX BUG LOOP: Disable submit button saat diklik untuk cegah double submit / looping refresh
+        form.addEventListener('submit', function() {
+            const submitBtn = document.getElementById('btn-submit-decision');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerText = 'Menyimpan Keputusan...';
+                submitBtn.style.opacity = '0.7';
+                submitBtn.style.cursor = 'not-allowed';
+            }
+        });
     });
     </script>
+    <?php $target_page_title = "Keputusan Investigasi"; require_once __DIR__ . '/../includes/splash.php'; ?>
 </body>
 </html>
